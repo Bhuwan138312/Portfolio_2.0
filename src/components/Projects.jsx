@@ -288,6 +288,7 @@ function Model3DStudio({ model, onExpand }) {
 
   const atmospheres = [
     { id: 'sunset', label: 'Sunset' },
+    { id: 'night', label: 'Night' },
     { id: 'sunrise', label: 'Sunrise' },
   ];
 

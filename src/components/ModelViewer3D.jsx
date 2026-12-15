@@ -139,19 +139,47 @@ const ATMOSPHERE_PRESETS = {
     lanternMult: 1.15,
     spriteMult: 1.05,
   },
+  dusk: {
+    bg: 0x111b2c,
+    envIntensity: 0.34,
+    exposure: 0.96,
+    hemiSky: 0x486296,
+    hemiGround: 0x201510,
+    hemiIntensity: 0.34,
+    sunColor: 0xc96958,
+    sunIntensity: 0.24,
+    sunOffset: [1.18, 0.28, -0.78], // Sunset sinking below horizon into twilight dusk
+    backRimIntensity: 0.38,
+    lanternMult: 1.85,
+    spriteMult: 1.4,
+  },
   night: {
     bg: 0x0b1320,
-    envIntensity: 0.24,
-    exposure: 0.92,
-    hemiSky: 0x365282,
-    hemiGround: 0x120b07,
-    hemiIntensity: 0.24,
-    sunColor: 0x7ba8ff,
+    envIntensity: 0.3,
+    exposure: 0.96,
+    hemiSky: 0x3b598c,
+    hemiGround: 0x160e09,
+    hemiIntensity: 0.3,
+    sunColor: 0x8bb6ff,
+    sunIntensity: 0.55,
+    sunOffset: [0.68, 0.96, -0.18], // Midnight moonlight arc
+    backRimIntensity: 0.42,
+    lanternMult: 2.35,
+    spriteMult: 1.65,
+  },
+  dawn: {
+    bg: 0x16243a,
+    envIntensity: 0.42,
+    exposure: 1.0,
+    hemiSky: 0x6280b8,
+    hemiGround: 0x261d19,
+    hemiIntensity: 0.4,
+    sunColor: 0xe69f78,
     sunIntensity: 0.48,
-    sunOffset: [0.35, 1.15, 0.05], // Midnight moonlight dip
-    backRimIntensity: 0.35,
-    lanternMult: 2.6,
-    spriteMult: 1.85,
+    sunOffset: [1.14, 0.3, 0.84], // First pre-dawn warmth on horizon
+    backRimIntensity: 0.44,
+    lanternMult: 1.45,
+    spriteMult: 1.15,
   },
   sunrise: {
     bg: 0x22354f,
@@ -399,31 +427,48 @@ export default function ModelViewer3D({
           ? 2 * rawT * rawT
           : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
 
-        const a = u < 0.5 ? atmAnim.from : atmAnim.mid;
-        const b = u < 0.5 ? atmAnim.mid : atmAnim.to;
-        const seg = u < 0.5 ? u * 2 : (u - 0.5) * 2;
-        const segEase = seg * seg * (3 - 2 * seg);
+        if (atmAnim.mid) {
+          const a = u < 0.5 ? atmAnim.from : atmAnim.mid;
+          const b = u < 0.5 ? atmAnim.mid : atmAnim.to;
+          const seg = u < 0.5 ? u * 2 : (u - 0.5) * 2;
+          const segEase = seg * seg * (3 - 2 * seg);
 
-        currentAtm.bg.lerpColors(a.bg, b.bg, segEase);
-        currentAtm.hemiSky.lerpColors(a.hemiSky, b.hemiSky, segEase);
-        currentAtm.hemiGround.lerpColors(a.hemiGround, b.hemiGround, segEase);
-        currentAtm.sunColor.lerpColors(a.sunColor, b.sunColor, segEase);
+          currentAtm.bg.lerpColors(a.bg, b.bg, segEase);
+          currentAtm.hemiSky.lerpColors(a.hemiSky, b.hemiSky, segEase);
+          currentAtm.hemiGround.lerpColors(a.hemiGround, b.hemiGround, segEase);
+          currentAtm.sunColor.lerpColors(a.sunColor, b.sunColor, segEase);
 
-        // Smooth continuous Bezier arc across the sky for the sun
-        const inv = 1 - u;
-        currentAtm.sunOffset.set(
-          inv * inv * atmAnim.from.sunOffset.x + 2 * inv * u * atmAnim.mid.sunOffset.x + u * u * atmAnim.to.sunOffset.x,
-          inv * inv * atmAnim.from.sunOffset.y + 2 * inv * u * atmAnim.mid.sunOffset.y + u * u * atmAnim.to.sunOffset.y,
-          inv * inv * atmAnim.from.sunOffset.z + 2 * inv * u * atmAnim.mid.sunOffset.z + u * u * atmAnim.to.sunOffset.z
-        );
+          // Smooth continuous Bezier arc across the sky via midnight/midday
+          const inv = 1 - u;
+          currentAtm.sunOffset.set(
+            inv * inv * atmAnim.from.sunOffset.x + 2 * inv * u * atmAnim.mid.sunOffset.x + u * u * atmAnim.to.sunOffset.x,
+            inv * inv * atmAnim.from.sunOffset.y + 2 * inv * u * atmAnim.mid.sunOffset.y + u * u * atmAnim.to.sunOffset.y,
+            inv * inv * atmAnim.from.sunOffset.z + 2 * inv * u * atmAnim.mid.sunOffset.z + u * u * atmAnim.to.sunOffset.z
+          );
 
-        currentAtm.envIntensity = THREE.MathUtils.lerp(a.envIntensity, b.envIntensity, segEase);
-        currentAtm.exposure = THREE.MathUtils.lerp(a.exposure, b.exposure, segEase);
-        currentAtm.hemiIntensity = THREE.MathUtils.lerp(a.hemiIntensity, b.hemiIntensity, segEase);
-        currentAtm.sunIntensity = THREE.MathUtils.lerp(a.sunIntensity, b.sunIntensity, segEase);
-        currentAtm.backRimIntensity = THREE.MathUtils.lerp(a.backRimIntensity, b.backRimIntensity, segEase);
-        currentAtm.lanternMult = THREE.MathUtils.lerp(a.lanternMult, b.lanternMult, segEase);
-        currentAtm.spriteMult = THREE.MathUtils.lerp(a.spriteMult, b.spriteMult, segEase);
+          currentAtm.envIntensity = THREE.MathUtils.lerp(a.envIntensity, b.envIntensity, segEase);
+          currentAtm.exposure = THREE.MathUtils.lerp(a.exposure, b.exposure, segEase);
+          currentAtm.hemiIntensity = THREE.MathUtils.lerp(a.hemiIntensity, b.hemiIntensity, segEase);
+          currentAtm.sunIntensity = THREE.MathUtils.lerp(a.sunIntensity, b.sunIntensity, segEase);
+          currentAtm.backRimIntensity = THREE.MathUtils.lerp(a.backRimIntensity, b.backRimIntensity, segEase);
+          currentAtm.lanternMult = THREE.MathUtils.lerp(a.lanternMult, b.lanternMult, segEase);
+          currentAtm.spriteMult = THREE.MathUtils.lerp(a.spriteMult, b.spriteMult, segEase);
+        } else {
+          // Direct smooth transition into or out of Night
+          currentAtm.bg.lerpColors(atmAnim.from.bg, atmAnim.to.bg, u);
+          currentAtm.hemiSky.lerpColors(atmAnim.from.hemiSky, atmAnim.to.hemiSky, u);
+          currentAtm.hemiGround.lerpColors(atmAnim.from.hemiGround, atmAnim.to.hemiGround, u);
+          currentAtm.sunColor.lerpColors(atmAnim.from.sunColor, atmAnim.to.sunColor, u);
+          currentAtm.sunOffset.lerpVectors(atmAnim.from.sunOffset, atmAnim.to.sunOffset, u);
+
+          currentAtm.envIntensity = THREE.MathUtils.lerp(atmAnim.from.envIntensity, atmAnim.to.envIntensity, u);
+          currentAtm.exposure = THREE.MathUtils.lerp(atmAnim.from.exposure, atmAnim.to.exposure, u);
+          currentAtm.hemiIntensity = THREE.MathUtils.lerp(atmAnim.from.hemiIntensity, atmAnim.to.hemiIntensity, u);
+          currentAtm.sunIntensity = THREE.MathUtils.lerp(atmAnim.from.sunIntensity, atmAnim.to.sunIntensity, u);
+          currentAtm.backRimIntensity = THREE.MathUtils.lerp(atmAnim.from.backRimIntensity, atmAnim.to.backRimIntensity, u);
+          currentAtm.lanternMult = THREE.MathUtils.lerp(atmAnim.from.lanternMult, atmAnim.to.lanternMult, u);
+          currentAtm.spriteMult = THREE.MathUtils.lerp(atmAnim.from.spriteMult, atmAnim.to.spriteMult, u);
+        }
 
         applyAtmState(currentAtm);
         atmAnim.frameCount += 1;
@@ -506,10 +551,34 @@ export default function ModelViewer3D({
 
     applyAtmosphereRef.current = (mode) => {
       if (mode === currentMode && !atmAnim) return;
+      const prevMode = currentMode;
       currentMode = mode;
       const targetPreset = ATMOSPHERE_PRESETS[mode] || ATMOSPHERE_PRESETS.sunset;
-      // Sunset -> Sunrise cycles through midnight night; Sunrise -> Sunset arcs through bright daytime
-      const midPreset = mode === 'sunrise' ? ATMOSPHERE_PRESETS.night : ATMOSPHERE_PRESETS.day;
+
+      // Physical time-of-day arcs:
+      // - Sunset <-> Night passes naturally through horizon Dusk (no daylight flash)
+      // - Night <-> Sunrise passes through pre-dawn twilight
+      // - Sunset -> Sunrise cycles through Night
+      // - Sunrise -> Sunset arcs through Day
+      let midPreset = null;
+      let duration = 950;
+      if (prevMode === 'sunset' && mode === 'sunrise') {
+        midPreset = ATMOSPHERE_PRESETS.night;
+        duration = 1550;
+      } else if (prevMode === 'sunrise' && mode === 'sunset') {
+        midPreset = ATMOSPHERE_PRESETS.day;
+        duration = 1550;
+      } else if (
+        (prevMode === 'sunset' && mode === 'night') ||
+        (prevMode === 'night' && mode === 'sunset')
+      ) {
+        midPreset = ATMOSPHERE_PRESETS.dusk;
+      } else if (
+        (prevMode === 'night' && mode === 'sunrise') ||
+        (prevMode === 'sunrise' && mode === 'night')
+      ) {
+        midPreset = ATMOSPHERE_PRESETS.dawn;
+      }
 
       atmAnim = {
         from: cloneAtmState({
@@ -526,10 +595,10 @@ export default function ModelViewer3D({
           lanternMult: currentAtm.lanternMult,
           spriteMult: currentAtm.spriteMult,
         }),
-        mid: cloneAtmState(midPreset),
+        mid: midPreset ? cloneAtmState(midPreset) : null,
         to: cloneAtmState(targetPreset),
         startTime: performance.now(),
-        duration: 1550,
+        duration,
         frameCount: 0,
       };
       requestRender(8);

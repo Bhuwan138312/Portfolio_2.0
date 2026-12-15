@@ -7,6 +7,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 export async function sendEmail(formData) {
   const name = formData.get('name');
   const email = formData.get('email');
+  const topic = formData.get('topic');
   const message = formData.get('message');
 
   if (!name || !email || !message) {
@@ -18,8 +19,8 @@ export async function sendEmail(formData) {
       from: 'onboarding@resend.dev',
       to: 'abhistha220@gmail.com',
       replyTo: email,
-      subject: `New Contact Form Submission from ${name}`,
-      text: `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`,
+      subject: `New Contact Form Submission from ${name}${topic ? ` [${topic}]` : ''}`,
+      text: `Name: ${name}\nEmail: ${email}${topic ? `\nTopic: ${topic}` : ''}\n\nMessage:\n${message}`,
     });
 
     if (error) {

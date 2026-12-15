@@ -2,35 +2,38 @@
 
 import { useEffect } from 'react';
 
-export default function useFluidSimulation(canvasRef, mouseRef) {
+export default function useFluidSimulation(canvasRef, mouseRef, splashRef) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    const host = canvas.parentElement || canvas;
     let animId;
 
     /* ── config ────────────────────────────────── */
     const SPACING = 32;
     const BASE_R = 1.7;
-    const SPRING = 0.036;   
-    const DAMPING = 0.88;    
-    const PUSH_R = 75;      
-    const PUSH_FORCE = 9;       
+    const SPRING = 0.036;
+    const DAMPING = 0.88;
+    const PUSH_R = 75;
+    const PUSH_FORCE = 9;
 
-    const WAVE_SPEED = 230;     
-    const WAVE_AMP = 12;      
-    const WAVE_DECAY = 1.5;     
-    const WAVE_LEN = 48;      
+    const WAVE_SPEED = 230;
+    const WAVE_AMP = 12;
+    const WAVE_DECAY = 1.5;
+    const WAVE_LEN = 48;
     const WAVE_K = (2 * Math.PI) / WAVE_LEN;
-    const EMIT_MS = 40;      
+    const EMIT_MS = 40;
     const MAX_RIPPLES = 24;
 
-    const TRAIL_MAX = 28;      
+    const TRAIL_MAX = 28;
 
     /* ── state ─────────────────────────────────── */
     let dots = [];
     let ripples = [];
+    let splashes = [];
     let trail = [];
+    let waveChars = [];
     let prevMouse = null;
     let lastEmit = 0;
 
@@ -58,15 +61,70 @@ export default function useFluidSimulation(canvasRef, mouseRef) {
       }
     };
 
+    const turbEls = host.querySelectorAll('.water-turb');
+
+    /* ── cache hero text letter positions relative to canvas ── */
+    const measureWaveChars = () => {
+      const canvasRect = canvas.getBoundingClientRect();
+      const nodes = host.querySelectorAll('.wave-char');
+      const next = [];
+
+      // Clear active inline transforms briefly so measurements reflect true anchor position
+      const savedTransforms = [];
+      nodes.forEach((n, idx) => {
+        savedTransforms[idx] = n.style.transform;
+        if (n.dataset.waving) n.style.transform = '';
+      });
+
+      nodes.forEach((n) => {
+        const r = n.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) return;
+        next.push({
+          node: n,
+          cx: r.left - canvasRect.left + r.width * 0.5,
+          cy: r.top - canvasRect.top + r.height * 0.5,
+          size: n.dataset.waveSize === 'sm' ? 'sm' : 'lg',
+          tier: 0,
+        });
+      });
+
+      nodes.forEach((n, idx) => {
+        if (savedTransforms[idx]) n.style.transform = savedTransforms[idx];
+      });
+
+      waveChars = next;
+    };
+
     const resize = () => {
       canvas.width = canvas.offsetWidth;
       canvas.height = canvas.offsetHeight;
       buildGrid();
+      measureWaveChars();
     };
     resize();
     window.addEventListener('resize', resize);
 
-    /* ── mouse handlers ────────────────────────── */
+    // Re-measure after Hero reveal-left/reveal-right entrance transitions finish
+    const revealMeasureTimer1 = setTimeout(measureWaveChars, 900);
+    const revealMeasureTimer2 = setTimeout(measureWaveChars, 1950);
+    const revealMeasureTimer3 = setTimeout(measureWaveChars, 3400);
+
+    const contentEl = host.querySelector('.hero-content');
+    let contentRo = null;
+    if (contentEl && typeof ResizeObserver !== 'undefined') {
+      contentRo = new ResizeObserver(measureWaveChars);
+      contentRo.observe(contentEl);
+    }
+    const onRevealTransitionEnd = (e) => {
+      if (e.target?.classList?.contains('reveal-up') || e.target?.classList?.contains('reveal-fade')) {
+        measureWaveChars();
+      }
+    };
+    if (contentEl) {
+      contentEl.addEventListener('transitionend', onRevealTransitionEnd);
+    }
+
+    /* ── mouse handlers (attached to hero host so text hovers work too) ── */
     const onMove = (e) => {
       const rect = canvas.getBoundingClientRect();
       const nx = e.clientX - rect.left;
@@ -81,13 +139,13 @@ export default function useFluidSimulation(canvasRef, mouseRef) {
         const dt = Math.max(1, now - prevMouse.t);
         const normalizedSpeed = (dist / dt) * (1000 / 144);
 
-        if (normalizedSpeed > 2 && now - lastEmit > EMIT_MS) {
+        if (normalizedSpeed > 1.8 && now - lastEmit > EMIT_MS) {
           if (ripples.length >= MAX_RIPPLES) ripples.shift();
           ripples.push({
             x: (prevMouse.x + nx) * 0.5,
             y: (prevMouse.y + ny) * 0.5,
             t: now,
-            strength: Math.min(normalizedSpeed / 18, 1),
+            strength: Math.min(normalizedSpeed / 16, 1.15),
           });
           lastEmit = now;
         }
@@ -101,7 +159,38 @@ export default function useFluidSimulation(canvasRef, mouseRef) {
       prevMouse = null;
     };
 
+    const spawnSplash = (nx, ny) => {
+      const now = simTime;
+      if (ripples.length >= MAX_RIPPLES) ripples.shift();
+      ripples.push({ x: nx, y: ny, t: now, strength: 2.8 });
+      if (ripples.length >= MAX_RIPPLES) ripples.shift();
+      ripples.push({ x: nx, y: ny, t: now + 90, strength: 1.9 });
+
+      const count = 22;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+        const speed = 90 + Math.random() * 190;
+        splashes.push({
+          x: nx,
+          y: ny,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 65,
+          r: 1.8 + Math.random() * 2.8,
+          born: now,
+          life: 480 + Math.random() * 260,
+        });
+      }
+    };
+
+    if (splashRef) {
+      splashRef.current = (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect();
+        spawnSplash(clientX - rect.left, clientY - rect.top);
+      };
+    }
+
     const onClick = (e) => {
+      if (e.target?.closest?.('.hero-cta, .hero-scroll')) return;
       const rect = canvas.getBoundingClientRect();
       const nx = e.clientX - rect.left;
       const ny = e.clientY - rect.top;
@@ -116,9 +205,9 @@ export default function useFluidSimulation(canvasRef, mouseRef) {
       });
     };
 
-    canvas.addEventListener('mousemove', onMove);
-    canvas.addEventListener('mouseleave', onLeave);
-    canvas.addEventListener('click', onClick);
+    host.addEventListener('mousemove', onMove);
+    host.addEventListener('mouseleave', onLeave);
+    host.addEventListener('click', onClick);
 
     /* ── draw loop ─────────────────────────────── */
     const draw = (ts) => {
@@ -204,6 +293,132 @@ export default function useFluidSimulation(canvasRef, mouseRef) {
         accumulator -= SIMULATION_STEP;
       }
 
+      /* ── apply real-time underwater SVG refraction to affected Hero text ── */
+      if (waveChars.length > 0) {
+        const hasCursor = mx > -999;
+        const hasActivity = ripples.length > 0 || hasCursor;
+
+        if (hasActivity && turbEls.length > 0) {
+          const fx = (0.028 + Math.sin(simTime * 0.0028) * 0.008).toFixed(4);
+          const fy = (0.052 + Math.cos(simTime * 0.0034) * 0.012).toFixed(4);
+          const freq = `${fx} ${fy}`;
+          for (let k = 0; k < turbEls.length; k++) {
+            turbEls[k].setAttribute('baseFrequency', freq);
+          }
+        }
+
+        for (let i = 0; i < waveChars.length; i++) {
+          const wc = waveChars[i];
+          const node = wc.node;
+
+          if (!hasActivity) {
+            if (node.dataset.waving) {
+              node.style.transform = '';
+              node.style.filter = '';
+              wc.tier = 0;
+              delete node.dataset.waving;
+            }
+            continue;
+          }
+
+          let waveHeight = 0;
+          let waveSlopeX = 0;
+          let waveEnergy = 0;
+
+          for (let j = 0; j < ripples.length; j++) {
+            const rip = ripples[j];
+            const age = (simTime - rip.t) / 1000;
+            if (age < 0) continue;
+            const dx = wc.cx - rip.x;
+            const dy = wc.cy - rip.y;
+            const r = Math.hypot(dx, dy);
+            const wavefront = WAVE_SPEED * age;
+            const dr = r - wavefront;
+            const envelope = Math.exp(-0.5 * (dr / (WAVE_LEN * 1.15)) ** 2);
+            if (envelope < 0.015) continue;
+
+            const decay = Math.exp(-WAVE_DECAY * age);
+            const amp = rip.strength * decay * envelope;
+            const angle = WAVE_K * dr;
+            waveHeight += amp * Math.sin(angle);
+            waveSlopeX += amp * Math.cos(angle) * (dx / Math.max(r, 1));
+            waveEnergy = Math.max(waveEnergy, amp);
+          }
+
+          if (hasCursor) {
+            const cdx = wc.cx - mx;
+            const cdy = wc.cy - my;
+            const cdist = Math.hypot(cdx, cdy);
+            if (cdist < PUSH_R * 1.2) {
+              const t = 1 - cdist / (PUSH_R * 1.2);
+              const wake = t * t * (3 - 2 * t);
+              const ripplePhase = Math.sin(cdist * 0.15 - simTime * 0.009);
+              waveHeight += wake * 0.65 * ripplePhase;
+              waveSlopeX += wake * 0.4 * (cdx / Math.max(cdist, 1));
+              waveEnergy = Math.max(waveEnergy, wake * 0.68);
+            }
+          }
+
+          const energy = Math.min(1, waveEnergy);
+          if (energy > 0.04) {
+            const tier = Math.min(4, Math.max(1, Math.ceil(energy * 4)));
+            if (wc.tier !== tier) {
+              node.style.filter = `url(#water-${wc.size}-${tier})`;
+              wc.tier = tier;
+            }
+            // Subtle optical lens magnification & refraction shift in place (no color change)
+            const shiftY = Math.max(-3.2, Math.min(3.2, waveHeight * 2.6));
+            const shiftX = Math.max(-2.4, Math.min(2.4, waveSlopeX * 2.0));
+            const lens = 1 + Math.max(-0.03, Math.min(0.045, waveHeight * 0.035));
+            node.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0) scale(${lens.toFixed(3)})`;
+            node.dataset.waving = '1';
+          } else if (node.dataset.waving) {
+            node.style.transform = '';
+            node.style.filter = '';
+            wc.tier = 0;
+            delete node.dataset.waving;
+          }
+        }
+      }
+
+      /* ── subtle surface ripple rings on water top ── */
+      for (let j = 0; j < ripples.length; j++) {
+        const rip = ripples[j];
+        const age = (simTime - rip.t) / 1000;
+        if (age <= 0) continue;
+        const radius = WAVE_SPEED * age;
+        const alpha = Math.exp(-WAVE_DECAY * 1.2 * age) * Math.min(1, rip.strength) * 0.16;
+        if (alpha > 0.008) {
+          ctx.beginPath();
+          ctx.arc(rip.x, rip.y, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = `hsla(160, 28%, 62%, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+
+      /* ── splash droplet bursts from CTA / scroll clicks ── */
+      if (splashes.length > 0) {
+        const dtSec = Math.min(0.05, frameTime / 1000);
+        splashes = splashes.filter((s) => simTime - s.born < s.life);
+        for (let i = 0; i < splashes.length; i++) {
+          const s = splashes[i];
+          s.x += s.vx * dtSec;
+          s.y += s.vy * dtSec;
+          s.vy += 420 * dtSec;
+          s.vx *= 0.985;
+
+          const p = (simTime - s.born) / s.life;
+          const alpha = (1 - p) * 0.65;
+          if (alpha > 0.01) {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r * (1 - p * 0.35), 0, Math.PI * 2);
+            ctx.fillStyle = `hsla(156, 42%, 52%, ${alpha.toFixed(3)})`;
+            ctx.fill();
+          }
+        }
+      }
+
       /* ── draw dots ───────────────────────────── */
       for (const d of dots) {
         const dispX = (d.x - d.ox) - (d.floatX || 0);
@@ -236,10 +451,16 @@ export default function useFluidSimulation(canvasRef, mouseRef) {
 
     return () => {
       cancelAnimationFrame(animId);
+      clearTimeout(revealMeasureTimer1);
+      clearTimeout(revealMeasureTimer2);
+      clearTimeout(revealMeasureTimer3);
+      if (splashRef) splashRef.current = null;
+      if (contentRo) contentRo.disconnect();
+      if (contentEl) contentEl.removeEventListener('transitionend', onRevealTransitionEnd);
       window.removeEventListener('resize', resize);
-      canvas.removeEventListener('mousemove', onMove);
-      canvas.removeEventListener('mouseleave', onLeave);
-      canvas.removeEventListener('click', onClick);
+      host.removeEventListener('mousemove', onMove);
+      host.removeEventListener('mouseleave', onLeave);
+      host.removeEventListener('click', onClick);
     };
-  }, [canvasRef, mouseRef]);
+  }, [canvasRef, mouseRef, splashRef]);
 }

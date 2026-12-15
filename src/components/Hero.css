@@ -7,6 +7,14 @@
   background: linear-gradient(135deg, #f8faf9 0%, #f0f4f8 50%, #faf8f5 100%);
 }
 
+.hero-water-svg {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .hero-canvas {
   position: absolute;
   inset: 0;
@@ -31,6 +39,17 @@
 /* Re-enable pointer events for actual content (text, buttons) */
 .hero-content>* {
   pointer-events: auto;
+}
+
+.wave-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.wave-char {
+  display: inline-block;
+  transform-origin: center bottom;
+  will-change: transform;
 }
 
 .hero-eyebrow {
@@ -183,12 +202,18 @@
 
 /* Scroll indicator */
 .hero-scroll {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 12px;
   color: var(--text-muted);
   font-size: 0.82rem;
   letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.hero-scroll:hover {
+  color: var(--accent);
 }
 
 .scroll-mouse {
@@ -232,6 +257,7 @@
   }
 
   .hero-cta .btn {
+    width: 100%;
     text-align: center;
     justify-content: center;
   }

@@ -97,6 +97,7 @@ export default function Skills() {
   const [pinnedLayer, setPinnedLayer] = useState(null);
   const [focusedTool, setFocusedTool] = useState(null);
   const [meterVisible, setMeterVisible] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
 
   const sectionRef = useRef(null);
   const dockRef = useRef(null);
@@ -105,20 +106,28 @@ export default function Skills() {
   useEffect(() => {
     const el = sectionRef.current;
     if (!el) return;
+    let introTimer;
     const obs = new IntersectionObserver(
       ([e]) => {
         if (e.isIntersecting) {
           setMeterVisible(true);
           obs.disconnect();
+          // Enable focus/unfocus filtering right after fast one-by-one tool entrance completes
+          introTimer = setTimeout(() => {
+            setIntroDone(true);
+          }, dockTools.length * 36 + 260);
         }
       },
       { threshold: 0.2 }
     );
     obs.observe(el);
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      if (introTimer) clearTimeout(introTimer);
+    };
   }, []);
 
-  const activeLayer = hoveredLayer || pinnedLayer;
+  const activeLayer = introDone ? (hoveredLayer || pinnedLayer) : null;
 
   // Real-time macOS-style cursor proximity magnification without React re-renders
   const handleDockMove = (e) => {
@@ -239,9 +248,10 @@ export default function Skills() {
                     key={tool.label}
                     ref={(el) => { tileRefs.current[i] = el; }}
                     type="button"
-                    className={`dock-tile ${activeLayer ? (isMatch ? 'is-match' : 'is-hidden') : ''}`}
+                    className={`dock-tile ${meterVisible ? 'is-entered' : 'is-pre-enter'} ${activeLayer ? (isMatch ? 'is-match' : 'is-hidden') : ''}`}
                     style={{
                       '--tool-color': tool.color,
+                      transitionDelay: introDone ? '0ms' : `${i * 36}ms`,
                     }}
                     onMouseEnter={() => {
                       setFocusedTool(tool);

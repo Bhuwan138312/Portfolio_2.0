@@ -1,20 +1,35 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useMagnetic from '../hooks/useMagnetic';
-import useTilt from '../hooks/useTilt';
 import Image from 'next/image';
 import './Projects.css';
 
-import accessaHome from "../assets/AccessaBank/Home'.png";
-import { projects } from '../data/projectsData';
+import { projects, dataVizProjects, models3DProjects } from '../data/projectsData';
+import { playClickSound } from '../utils/sound';
+import ModelViewer3D from './ModelViewer3D';
+
+const DV_VIRTUAL_WIDTH = 1400;
+const DV_VIRTUAL_HEIGHT = 900;
 
 function ProjectCard({ p, className = '' }) {
+  const cardRef = useRef(null);
+
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--spot-x', `${e.clientX - r.left}px`);
+    el.style.setProperty('--spot-y', `${e.clientY - r.top}px`);
+  };
+
   return (
     <article
+      ref={cardRef}
       className={`project-card ${className}`}
+      onMouseMove={handleMouseMove}
     >
-
+      <div className="card-spotlight" aria-hidden="true" />
       <div className="card-img-wrap">
         <div
           className="card-img-placeholder"
@@ -45,11 +60,40 @@ function ProjectCard({ p, className = '' }) {
   );
 }
 
-/* ── Featured UX Project Card ─── */
+/* ── Featured UX Project Card with Interactive Screen Inspector ─── */
 function FeaturedUXCard({ p, className = '' }) {
+  const [activeScreen, setActiveScreen] = useState(1);
+  const visualsRef = useRef(null);
+  const count = p.images?.length || 0;
+
+  const getSlotClass = (i) => {
+    if (count < 2) return 'slot-center';
+    if (i === activeScreen) return 'slot-center';
+    const prevIdx = (activeScreen - 1 + count) % count;
+    return i === prevIdx ? 'slot-left' : 'slot-right';
+  };
+
+  const handleVisualMove = (e) => {
+    const el = visualsRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    el.style.setProperty('--mx', nx.toFixed(3));
+    el.style.setProperty('--my', ny.toFixed(3));
+  };
+
+  const handleVisualLeave = () => {
+    const el = visualsRef.current;
+    if (!el) return;
+    el.style.setProperty('--mx', '0');
+    el.style.setProperty('--my', '0');
+  };
+
   return (
     <article
       className={`featured-ux-card ${className}`}
+      style={{ '--ux-accent': p.accent || 'var(--accent)' }}
     >
       <div className="featured-content" style={{ position: 'relative', overflow: 'hidden', borderRadius: 'inherit' }}>
         <div style={{ position: 'relative', zIndex: 1 }}>
@@ -60,7 +104,7 @@ function FeaturedUXCard({ p, className = '' }) {
           <ul className="featured-features">
             {p.features?.map((f, i) => (
               <li key={i}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ux-accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 {f}
               </li>
             ))}
@@ -68,10 +112,10 @@ function FeaturedUXCard({ p, className = '' }) {
 
           <div className="featured-actions">
             {p.figma ? (
-              <a 
-                href={p.figma} 
-                className="btn btn-primary" 
-                target="_blank" 
+              <a
+                href={p.figma}
+                className="btn btn-primary"
+                target="_blank"
                 rel="noreferrer"
                 style={p.isWIP ? { opacity: 0.85, borderStyle: 'dashed', borderWidth: '2px' } : {}}
               >
@@ -87,22 +131,269 @@ function FeaturedUXCard({ p, className = '' }) {
       </div>
 
       {p.deviceType === 'desktop' ? (
-        <div className="desktop-visuals">
+        <div
+          ref={visualsRef}
+          className="desktop-visuals"
+          onMouseMove={handleVisualMove}
+          onMouseLeave={handleVisualLeave}
+        >
+          <div className="ux-aura" aria-hidden="true" />
           {p.images?.map((img, i) => (
-            <div key={i} className={`desktop-frame d-frame-${i}`}>
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                setActiveScreen(i);
+                playClickSound();
+              }}
+              className={`desktop-frame ${getSlotClass(i)}`}
+              aria-label={`Inspect ${p.title} screen ${i + 1}`}
+            >
               <Image src={img} alt={`${p.title} screen ${i + 1}`} style={{ width: '100%', height: 'auto' }} priority />
-            </div>
+            </button>
           ))}
+          {count > 1 && (
+            <div className="ux-screen-pill" aria-hidden="true">
+              Screen {activeScreen + 1}/{count} · Click screen to focus
+            </div>
+          )}
         </div>
       ) : (
-        <div className="featured-visuals">
+        <div
+          ref={visualsRef}
+          className="featured-visuals"
+          onMouseMove={handleVisualMove}
+          onMouseLeave={handleVisualLeave}
+        >
+          <div className="ux-aura" aria-hidden="true" />
           {p.images?.map((img, i) => (
-            <div key={i} className={`mockup-frame frame-${i}`}>
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                setActiveScreen(i);
+                playClickSound();
+              }}
+              className={`mockup-frame ${getSlotClass(i)}`}
+              aria-label={`Inspect ${p.title} screen ${i + 1}`}
+            >
               <Image src={img} alt={`${p.title} screen ${i + 1}`} style={{ width: '100%', height: 'auto' }} priority />
-            </div>
+            </button>
           ))}
+          {count > 1 && (
+            <div className="ux-screen-pill" aria-hidden="true">
+              Screen {activeScreen + 1}/{count} · Click screen to focus
+            </div>
+          )}
         </div>
       )}
+    </article>
+  );
+}
+
+/* ── Data Visualization Studio Frame ─────────────────── */
+function DataVizStage({ dv, onExpand }) {
+  const [loaded, setLoaded] = useState(false);
+  const [scale, setScale] = useState(0.6);
+  const stageRef = useRef(null);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const updateScale = () => {
+      const width = el.clientWidth;
+      if (width > 0) {
+        setScale(width / DV_VIRTUAL_WIDTH);
+      }
+    };
+
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const stageHeight = Math.round(DV_VIRTUAL_HEIGHT * scale);
+
+  return (
+    <article className="dv-studio-card">
+      <div className="dv-studio-bar">
+        <div className="dv-studio-title">
+          <span className="dv-live-dot" aria-hidden="true" />
+          <div>
+            <h3>{dv.title}</h3>
+            <div className="card-tags" style={{ marginTop: '0.35rem' }}>
+              {dv.tags.map((t) => (
+                <span key={t}>{t}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="dv-card-actions">
+          <button
+            type="button"
+            className="btn btn-ghost dv-btn"
+            onClick={() => onExpand(dv)}
+            aria-label={`Expand ${dv.title}`}
+          >
+            Expand ⤢
+          </button>
+          <a
+            href={dv.url}
+            className="btn btn-primary dv-btn"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Tableau ↗
+          </a>
+        </div>
+      </div>
+
+      <div
+        ref={stageRef}
+        className="dv-stage"
+        style={{ height: `${stageHeight}px` }}
+      >
+        {!loaded && (
+          <div className="dv-iframe-placeholder" aria-hidden="true">
+            <div className="dv-spinner" />
+            <span>Loading Tableau…</span>
+          </div>
+        )}
+        <iframe
+          src={dv.embedUrl}
+          title={dv.title}
+          className={`dv-scaled-iframe ${loaded ? 'is-loaded' : ''}`}
+          style={{
+            width: `${DV_VIRTUAL_WIDTH}px`,
+            height: `${DV_VIRTUAL_HEIGHT}px`,
+            transform: `scale(${scale})`,
+          }}
+          allowFullScreen
+          onLoad={() => setLoaded(true)}
+        />
+      </div>
+    </article>
+  );
+}
+
+/* ── Interactive 3D Diorama Bento ───────────────────── */
+function Model3DStudio({ model, onExpand }) {
+  const [resetSignal, setResetSignal] = useState(0);
+  const [atmosphere, setAtmosphere] = useState('sunset');
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState(null);
+
+  const atmospheres = [
+    { id: 'sunset', label: 'Sunset' },
+    { id: 'sunrise', label: 'Sunrise' },
+  ];
+
+  const presets = [
+    { id: 'front', label: 'Front' },
+    { id: 'iso', label: 'Isometric' },
+    { id: 'roof', label: 'Roof & Dormer' },
+    { id: 'porch', label: 'Porch & Lamp' },
+  ];
+
+  const triggerPreset = (id) => {
+    playClickSound();
+    setCameraPreset((prev) => ({ id, seq: (prev?.seq || 0) + 1 }));
+  };
+
+  return (
+    <article className="three-bento">
+      <div className="three-bento-stage">
+        <span className="three-badge-top">360° Interactive</span>
+        <ModelViewer3D
+          modelUrl={model.modelUrl}
+          title={model.title}
+          resetSignal={resetSignal}
+          atmosphere={atmosphere}
+          cameraPreset={cameraPreset}
+          autoRotate={autoRotate}
+        />
+      </div>
+
+      <aside className="three-controls-panel">
+        <div className="three-panel-head">
+          <span className="featured-badge" style={{ marginBottom: '0.65rem' }}>Blender 3D Diorama</span>
+          <h3>{model.title}</h3>
+          <div className="card-tags" style={{ marginTop: '0.6rem' }}>
+            {model.tags.map((t) => (
+              <span key={t}>{t}</span>
+            ))}
+          </div>
+        </div>
+
+        <div className="three-control-group">
+          <span className="three-control-label">Lighting &amp; Time</span>
+          <div className="three-pill-row">
+            {atmospheres.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`three-pill ${atmosphere === a.id ? 'active' : ''}`}
+                onClick={() => {
+                  playClickSound();
+                  setAtmosphere(a.id);
+                }}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="three-control-group">
+          <span className="three-control-label">Camera Angles</span>
+          <div className="three-pill-grid">
+            {presets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`three-pill ${cameraPreset?.id === p.id ? 'active' : ''}`}
+                onClick={() => triggerPreset(p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="three-panel-actions">
+          <button
+            type="button"
+            className={`btn dv-btn ${autoRotate ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => {
+              playClickSound();
+              setAutoRotate((v) => !v);
+            }}
+          >
+            {autoRotate ? 'Pause Spin' : 'Auto-Rotate'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost dv-btn"
+            onClick={() => {
+              playClickSound();
+              setResetSignal((n) => n + 1);
+              setCameraPreset(null);
+            }}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary dv-btn"
+            onClick={() => onExpand({ model, atmosphere })}
+          >
+            Expand ⤢
+          </button>
+        </div>
+      </aside>
     </article>
   );
 }
@@ -112,7 +403,30 @@ export default function Projects() {
   const [showAll, setShowAll] = useState(false);
   const [activeCategory, setActiveCategory] = useState('UI/UX');
   const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
+  const [activeDvIndex, setActiveDvIndex] = useState(0);
+  const [expandedViz, setExpandedViz] = useState(null);
+  const [expanded3D, setExpanded3D] = useState(null);
+  const [modalResetSignal, setModalResetSignal] = useState(0);
   const magToggle = useMagnetic(0.35);
+
+  useEffect(() => {
+    if (!expandedViz && !expanded3D) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setExpandedViz(null);
+        setExpanded3D(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [expandedViz, expanded3D]);
 
   const categories = ['UI/UX', 'Backend'];
 
@@ -134,11 +448,42 @@ export default function Projects() {
     }
   };
 
-  const scrollCarousel = (dir) => {
+  const goToFeaturedSlide = (i) => {
     const el = document.getElementById('featured-carousel-scroll');
-    if (el) {
-      el.scrollBy({ left: dir * (el.clientWidth * 0.8), behavior: 'smooth' });
+    if (el && featuredProjects.length > 1) {
+      const snapPoint = el.scrollWidth - el.clientWidth;
+      const scrollPos = (i / (featuredProjects.length - 1)) * snapPoint;
+      el.scrollTo({ left: scrollPos, behavior: 'smooth' });
+      setActiveCarouselIndex(i);
+      playClickSound();
     }
+  };
+
+  const scrollCarousel = (dir) => {
+    const nextIdx = Math.max(0, Math.min(featuredProjects.length - 1, activeCarouselIndex + dir));
+    goToFeaturedSlide(nextIdx);
+  };
+
+  const handleDvCarouselScroll = (e) => {
+    const el = e.target;
+    const snapPoint = el.scrollWidth - el.clientWidth;
+    if (snapPoint > 0 && dataVizProjects.length > 1) {
+      const index = Math.round((el.scrollLeft / snapPoint) * (dataVizProjects.length - 1));
+      if (index !== activeDvIndex) {
+        setActiveDvIndex(index);
+      }
+    }
+  };
+
+  const goToDvSlide = (index) => {
+    const el = document.getElementById('dv-carousel-scroll');
+    if (!el || dataVizProjects.length <= 1) return;
+    const clamped = Math.max(0, Math.min(dataVizProjects.length - 1, index));
+    const snapPoint = el.scrollWidth - el.clientWidth;
+    const scrollPos = (clamped / (dataVizProjects.length - 1)) * snapPoint;
+    el.scrollTo({ left: scrollPos, behavior: 'smooth' });
+    setActiveDvIndex(clamped);
+    playClickSound();
   };
 
   return (
@@ -147,7 +492,7 @@ export default function Projects() {
         <div className="projects-header reveal-up">
           <div>
             <span className="section-tag">My Work</span>
-            <h2 className="section-title" style={{ marginBottom: 0 }}>Featured Projects</h2>
+            <h2 className="section-title" style={{ marginBottom: 0 }}>UI/UX &amp; Backend</h2>
           </div>
 
           <div className="projects-filter">
@@ -162,9 +507,10 @@ export default function Projects() {
                 key={cat}
                 className={`filter-btn ${activeCategory === cat ? 'active' : ''}`}
                 onClick={() => {
+                  playClickSound();
                   setActiveCategory(cat);
-                  setShowAll(false); // Reset show more on filter change
-                  setActiveCarouselIndex(0); // Reset carousel index
+                  setShowAll(false);
+                  setActiveCarouselIndex(0);
                 }}
               >
                 {cat}
@@ -172,26 +518,24 @@ export default function Projects() {
             ))}
           </div>
         </div>
+
         <div className="projects-content reveal-up">
           {featuredProjects.length > 0 && (
             <div className="featured-carousel-wrap tab-transition" key={`feat-${activeCategory}`}>
-
               {featuredProjects.length > 1 && (
-                <div className="carousel-indicators">
-                  {featuredProjects.map((_, i) => (
+                <div className="ux-rail" role="tablist" aria-label="Featured UI/UX Projects">
+                  {featuredProjects.map((fp, i) => (
                     <button
-                      key={i}
-                      className={`carousel-dot ${activeCarouselIndex === i ? 'active' : ''}`}
-                      onClick={() => {
-                        const el = document.getElementById('featured-carousel-scroll');
-                        if (el) {
-                          const snapPoint = el.scrollWidth - el.clientWidth;
-                          const scrollPos = (i / (featuredProjects.length - 1)) * snapPoint;
-                          el.scrollTo({ left: scrollPos, behavior: 'smooth' });
-                        }
-                      }}
-                      aria-label={`Go to project ${i + 1}`}
-                    />
+                      key={fp.title}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeCarouselIndex === i}
+                      className={`ux-rail-btn ${activeCarouselIndex === i ? 'active' : ''}`}
+                      onClick={() => goToFeaturedSlide(i)}
+                    >
+                      <span className="ux-rail-num">0{i + 1}</span>
+                      <span>{fp.title}</span>
+                    </button>
                   ))}
                 </div>
               )}
@@ -270,7 +614,186 @@ export default function Projects() {
             </button>
           </div>
         )}
+
+        {/* ── Data Visualization Section (Full-width Interactive Studio Switcher) ── */}
+        <div id="data-visualization" className="dv-section">
+          <div className="dv-header-row reveal-up">
+            <div>
+              <span className="section-tag">Analytics</span>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>Data Visualization</h2>
+            </div>
+
+            <div className="dv-switcher" role="tablist" aria-label="Tableau Dashboards">
+              {dataVizProjects.map((dv, i) => (
+                <button
+                  key={dv.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeDvIndex === i}
+                  className={`dv-switch-btn ${activeDvIndex === i ? 'active' : ''}`}
+                  onClick={() => goToDvSlide(i)}
+                >
+                  <span className="ux-rail-num">0{i + 1}</span>
+                  <span>{dv.shortLabel || dv.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="dv-carousel-wrap reveal-up">
+            <div
+              id="dv-carousel-scroll"
+              className="dv-carousel"
+              onScroll={handleDvCarouselScroll}
+            >
+              {dataVizProjects.map((dv, i) => (
+                <div
+                  key={dv.id}
+                  className={`dv-carousel-item ${activeDvIndex === i ? 'active' : ''}`}
+                  onClick={() => {
+                    if (activeDvIndex !== i) goToDvSlide(i);
+                  }}
+                >
+                  <DataVizStage dv={dv} onExpand={setExpandedViz} />
+                </div>
+              ))}
+            </div>
+
+            {activeDvIndex > 0 && (
+              <button
+                type="button"
+                className="carousel-prev-btn"
+                onClick={() => goToDvSlide(activeDvIndex - 1)}
+                aria-label="Previous Data Visualization"
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+              </button>
+            )}
+
+            {activeDvIndex < dataVizProjects.length - 1 && (
+              <button
+                type="button"
+                className="carousel-next-btn"
+                onClick={() => goToDvSlide(activeDvIndex + 1)}
+                aria-label="Next Data Visualization"
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ── 3D Modeling Section (Interactive Diorama Studio) ── */}
+        <div id="models-3d" className="dv-section">
+          <div className="dv-header-row reveal-up">
+            <div>
+              <span className="section-tag">3D Art</span>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>3D Modeling</h2>
+            </div>
+          </div>
+
+          <div className="reveal-up">
+            {models3DProjects.map((model) => (
+              <Model3DStudio
+                key={model.id}
+                model={model}
+                onExpand={(payload) => {
+                  setModalResetSignal(0);
+                  setExpanded3D(payload);
+                }}
+              />
+            ))}
+          </div>
+        </div>
       </div>
+
+      {expandedViz && (
+        <div
+          className="dv-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={expandedViz.title}
+          onClick={() => setExpandedViz(null)}
+        >
+          <div className="dv-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="dv-modal-header">
+              <h3>{expandedViz.title}</h3>
+              <div className="dv-modal-controls">
+                <a
+                  href={expandedViz.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-primary dv-btn"
+                >
+                  Open in Tableau ↗
+                </a>
+                <button
+                  type="button"
+                  className="dv-modal-close"
+                  onClick={() => setExpandedViz(null)}
+                  aria-label="Close dashboard preview"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="dv-modal-body">
+              <iframe
+                src={expandedViz.embedUrl.replace(':toolbar=no', ':toolbar=yes')}
+                title={`${expandedViz.title} Full Preview`}
+                className="dv-modal-iframe"
+                allowFullScreen
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {expanded3D && (
+        <div
+          className="dv-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={expanded3D.model.title}
+          onClick={() => setExpanded3D(null)}
+        >
+          <div className="dv-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="dv-modal-header">
+              <h3>{expanded3D.model.title}</h3>
+              <div className="dv-modal-controls">
+                <button
+                  type="button"
+                  className="btn btn-ghost dv-btn"
+                  onClick={() => setModalResetSignal((n) => n + 1)}
+                >
+                  Reset View
+                </button>
+                <button
+                  type="button"
+                  className="dv-modal-close"
+                  onClick={() => setExpanded3D(null)}
+                  aria-label="Close 3D preview"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="dv-modal-body three-modal-body">
+              <ModelViewer3D
+                modelUrl={expanded3D.model.modelUrl}
+                title={expanded3D.model.title}
+                atmosphere={expanded3D.atmosphere}
+                resetSignal={modalResetSignal}
+                eager
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
